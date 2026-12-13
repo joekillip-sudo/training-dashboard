@@ -2,6 +2,8 @@
 
 A coaching career sim for a squad of middle and long distance runners. You set each athlete's weekly volume, intensity and strength work, build periodised plans towards target races, and manage the trade-off between fitness and injury.
 
+![Athlete screen: plan editor with live injury risk, periodisation preview, and load, ACWR and form charts](docs/athlete-screen.png)
+
 ```bash
 npm install
 npm run dev        # play at http://localhost:5173
