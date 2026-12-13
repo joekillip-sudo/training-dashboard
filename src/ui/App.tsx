@@ -1,10 +1,11 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { monthOfWeek, seasonPart } from '../sim/calendar';
 import { upcomingRaces } from '../sim/engine';
 import { seedFromString } from '../sim/rng';
 import { newGame } from '../sim/squad';
 import type { GameState } from '../sim/types';
-import { downloadSave, readSaveFile } from '../state/persistence';
+import { readSaveFile } from '../state/persistence';
+import { deserialize, serialize } from '../sim/schema';
 import { useGameSelector } from '../state/store';
 import { AthleteView } from './AthleteView';
 import { CalendarView } from './CalendarView';
@@ -26,7 +27,7 @@ export function App({ startupMessage, saveError }: { startupMessage: string | nu
   const [athleteId, setAthleteId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(startupMessage);
   const [showNewGame, setShowNewGame] = useState(false);
-  const fileInput = useRef<HTMLInputElement>(null);
+  const [showSaves, setShowSaves] = useState(false);
 
   const openAthlete = (id: string): void => {
     setAthleteId(id);
@@ -35,17 +36,12 @@ export function App({ startupMessage, saveError }: { startupMessage: string | nu
   const next = upcomingRaces({ races, season, week }).find((r) => r.entries.length > 0);
   const weeksToNext = next ? next.week - week + 1 : 4;
 
-  const importSave = async (file: File | undefined): Promise<void> => {
-    if (!file) return;
-    const result = await readSaveFile(file);
-    if (result.ok) {
-      store.replace(result.state);
-      setAthleteId(null);
-      setTab('squad');
-      setNotice(`Loaded ${result.state.squadName}, season ${result.state.season} week ${result.state.week}.`);
-    } else {
-      setNotice(`Could not load that file: ${result.error}`);
-    }
+  const loaded = (state: GameState): void => {
+    store.replace(state);
+    setAthleteId(null);
+    setTab('squad');
+    setShowSaves(false);
+    setNotice(`Loaded ${state.squadName}, season ${state.season} week ${state.week}.`);
   };
 
   return (
@@ -70,22 +66,9 @@ export function App({ startupMessage, saveError }: { startupMessage: string | nu
           >
             {next ? `To ${next.name.split(':')[0]} (${weeksToNext} wk)` : 'Advance 4 weeks'}
           </button>
-          <button type="button" className="btn" onClick={() => downloadSave(store.getState())}>
-            Export save
+          <button type="button" className="btn" onClick={() => setShowSaves(true)}>
+            Save / load
           </button>
-          <button type="button" className="btn" onClick={() => fileInput.current?.click()}>
-            Import
-          </button>
-          <input
-            ref={fileInput}
-            type="file"
-            accept="application/json,.json"
-            hidden
-            onChange={(e) => {
-              void importSave(e.target.files?.[0]);
-              e.target.value = '';
-            }}
-          />
           <button type="button" className="btn danger" onClick={() => setShowNewGame(true)}>
             New game
           </button>
@@ -132,6 +115,8 @@ export function App({ startupMessage, saveError }: { startupMessage: string | nu
         {tab === 'calendar' && <CalendarView onOpenAthlete={openAthlete} />}
         {tab === 'inbox' && <InboxView onOpenAthlete={openAthlete} />}
       </main>
+
+      {showSaves && <SaveDialog state={store.getState()} onClose={() => setShowSaves(false)} onLoad={loaded} />}
 
       {showNewGame && (
         <NewGameDialog
@@ -186,6 +171,79 @@ function NewGameDialog({ onCancel, onCreate }: { onCancel: () => void; onCreate:
           </button>
         </div>
       </form>
+    </div>
+  );
+}
+
+/**
+ * Saves as copyable text: the game also runs inside pages that block file
+ * downloads, so a save is moved by copying and pasting (or loading a .json file).
+ */
+function SaveDialog({ state, onClose, onLoad }: { state: GameState; onClose: () => void; onLoad: (s: GameState) => void }) {
+  const text = serialize(state);
+  const [copied, setCopied] = useState<string | null>(null);
+  const [pasted, setPasted] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  const copy = async (): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied('Copied. Paste it into a note or document to keep it.');
+    } catch {
+      setCopied('Your browser blocked copying. Click in the box, select all, and copy it by hand.');
+    }
+  };
+  const load = (raw: string): void => {
+    const r = deserialize(raw.trim());
+    if (r.ok) onLoad(r.state);
+    else setError(`That save could not be loaded: ${r.error}`);
+  };
+
+  return (
+    <div className="modal-back" role="dialog" aria-modal="true" aria-labelledby="sv-title" onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <h3 id="sv-title">Save / load</h3>
+        <p className="small muted" style={{ marginBottom: 10 }}>
+          The game saves itself in this browser after every change. To keep a backup or move to another device, copy your save and keep the
+          text somewhere safe.
+        </p>
+        <div className="field">
+          <label htmlFor="sv-out">Your save</label>
+          <textarea id="sv-out" readOnly rows={3} value={text} onFocus={(e) => e.currentTarget.select()} />
+        </div>
+        <div className="row" style={{ marginBottom: 6 }}>
+          <button type="button" className="btn primary" onClick={() => void copy()}>
+            Copy save
+          </button>
+        </div>
+        {copied && <p className="small soft" style={{ marginBottom: 10 }}>{copied}</p>}
+        <div className="field" style={{ marginTop: 10 }}>
+          <label htmlFor="sv-in">Load a save: paste it here</label>
+          <textarea id="sv-in" rows={3} value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder="Paste a save" />
+        </div>
+        {error && <div className="banner error small">{error}</div>}
+        <div className="row">
+          <button type="button" className="btn" disabled={pasted.trim() === ''} onClick={() => load(pasted)}>
+            Load pasted save
+          </button>
+          <label className="btn">
+            Load from file
+            <input
+              type="file"
+              accept="application/json,.json"
+              hidden
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = '';
+                if (f) void readSaveFile(f).then((r) => (r.ok ? onLoad(r.state) : setError(`That file could not be loaded: ${r.error}`)));
+              }}
+            />
+          </label>
+          <button type="button" className="btn" onClick={onClose}>
+            Close
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

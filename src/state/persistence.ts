@@ -1,4 +1,4 @@
-/** localStorage autosave plus JSON export and import. */
+/** localStorage autosave, plus loading a save from a .json file. */
 import { deserialize, serialize, type LoadResult } from '../sim/schema';
 import type { GameState } from '../sim/types';
 
@@ -30,16 +30,6 @@ export function clearAutosave(): void {
   } catch {
     // Storage unavailable: nothing to clear.
   }
-}
-
-export function downloadSave(state: GameState): void {
-  const blob = new Blob([serialize(state)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${state.squadName.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-s${state.season}w${state.week}.json`;
-  a.click();
-  URL.revokeObjectURL(url);
 }
 
 export async function readSaveFile(file: File): Promise<LoadResult> {
