@@ -69,5 +69,6 @@ export function toAbsWeek(season: number, week: number): number {
 }
 
 export function fromAbsWeek(absWeek: number): { season: number; week: number } {
-  return { season: Math.floor(absWeek / WEEKS_PER_SEASON) + 1, week: (absWeek % WEEKS_PER_SEASON) + 1 };
+  const season = Math.floor(absWeek / WEEKS_PER_SEASON) + 1;
+  return { season, week: absWeek - (season - 1) * WEEKS_PER_SEASON + 1 };
 }

@@ -9,7 +9,7 @@
  * from a break, may not reach the requested peak volume.
  */
 import { tissueCapacityKm } from './injury';
-import { clamp } from './load';
+import { chronicRunKm, clamp } from './load';
 import { maintenanceKm } from './adaptation';
 import type { Athlete, EventCode, Phase, WeeklyPlan } from './types';
 
@@ -65,12 +65,17 @@ export function planForWeek(athlete: Pick<Athlete, 'plan'>, absWeek: number): We
   return athlete.plan.overrides[absWeek] ?? athlete.plan.standard;
 }
 
-/** A sensible peak volume: within tissue capacity, and enough to drive aerobic gains. */
-export function suggestedPeakKm(athlete: Pick<Athlete, 'physiology' | 'potential' | 'specialty'>): number {
+/**
+ * A sensible peak volume: enough to drive aerobic gains towards the athlete's
+ * ceiling (less for 1500 m specialists), never below what they already run,
+ * and within 90 % of tissue capacity.
+ */
+export function suggestedPeakKm(athlete: Pick<Athlete, 'physiology' | 'potential' | 'specialty' | 'history'>): number {
   const capacity = tissueCapacityKm(athlete.physiology.durability) * 0.9;
-  const useful = maintenanceKm(athlete.potential.aerobic) * 1.15;
   const eventFactor = athlete.specialty === '1500m' ? 0.8 : athlete.specialty === '5000m' ? 0.92 : 1;
-  return Math.round(Math.min(capacity, useful) * eventFactor);
+  const useful = maintenanceKm(athlete.potential.aerobic) * 1.15 * eventFactor;
+  const current = chronicRunKm(athlete.history) * 1.1;
+  return Math.round(Math.min(capacity, Math.max(useful, current)));
 }
 
 export interface MacrocycleInput {

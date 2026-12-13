@@ -142,3 +142,12 @@ describe('multi-season rollover', () => {
     }
   });
 });
+
+describe('illness recovery', () => {
+  it('eases a two-week illness back through a return stage instead of straight to full load', () => {
+    const base = game(3);
+    const a = { ...firstAthlete(base), health: { kind: 'ill' as const, ailmentId: 'urti', weeksRemaining: 1, totalWeeks: 2, preInjuryKm: 90 } };
+    const next = advanceWeek({ ...base, athletes: [a, ...base.athletes.slice(1)] });
+    expect(firstAthlete(next).health.kind).toBe('returning');
+  });
+});

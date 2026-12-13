@@ -50,4 +50,10 @@ describe('plan helpers', () => {
     expect(km).toBeGreaterThan(40);
     expect(km).toBeLessThanOrEqual(40 + 1.2 * a.physiology.durability);
   });
+  it('never suggests less than current volume unless capacity forbids it', () => {
+    const a = firstAthlete(game());
+    const current = a.history.reduce((s, r) => s + r.runKm, 0) / a.history.length;
+    const capacity = (40 + 1.2 * a.physiology.durability) * 0.9;
+    expect(suggestedPeakKm(a)).toBeGreaterThanOrEqual(Math.min(Math.round(current), Math.round(capacity)));
+  });
 });

@@ -186,7 +186,7 @@ function stepAthlete(
   for (const r of entered.filter((e) => withdrawnFrom.includes(e.id))) {
     message(d, 'race', `${athlete.name} withdrawn from ${r.name}`, `${athlete.name} is not fit to race this week.`, athlete.id);
   }
-  const raceKm = racing.reduce((s, r) => s + EVENT_DISTANCE_M[r.event] / 1000 + RACE_DAY_EXTRA_KM, 0);
+  const raceKm = enteredRaceKm(racing, d.season, d.week, athlete.id);
 
   const projection = projectWeek(athlete, planForWeek(athlete, d.absWeek), d.absWeek, raceKm);
   const { training, load, fitness, fatigue } = projection;
@@ -275,12 +275,19 @@ function stepAthlete(
   } else {
     const h = athlete.health;
     if (h.weeksRemaining <= 1) {
-      if (h.totalWeeks >= 3) {
-        health = { kind: 'returning', ailmentId: h.ailmentId, stage: 1, totalStages: 2, targetKm: h.preInjuryKm };
-        message(d, 'return', `${athlete.name} recovering from illness`, 'Easing back in over two weeks.', athlete.id);
+      if (h.totalWeeks >= 2) {
+        const stages = h.totalWeeks >= 3 ? 2 : 1;
+        health = { kind: 'returning', ailmentId: h.ailmentId, stage: 1, totalStages: stages, targetKm: h.preInjuryKm };
+        message(
+          d,
+          'return',
+          `${athlete.name} recovering from illness`,
+          `Easing back in over ${stages === 1 ? 'one week' : 'two weeks'}. Time off has lowered chronic load, so a full week straight away would spike ACWR.`,
+          athlete.id,
+        );
       } else {
         health = { kind: 'fit' };
-        message(d, 'return', `${athlete.name} has recovered`, 'Back to normal training.', athlete.id);
+        message(d, 'return', `${athlete.name} has recovered`, 'Back to normal training after a week off. Keep this week a little lighter: chronic load has dipped.', athlete.id);
       }
     } else {
       health = { ...h, weeksRemaining: h.weeksRemaining - 1 };
@@ -502,6 +509,13 @@ function hasStopEvent(before: GameState, after: GameState): boolean {
 }
 
 /** Races in the current season that are still to come. */
-export function upcomingRaces(state: GameState): RaceEvent[] {
+export function upcomingRaces(state: Pick<GameState, 'races' | 'season' | 'week'>): RaceEvent[] {
   return state.races.filter((r) => r.season === state.season && r.week >= state.week && r.results === null);
+}
+
+/** Race km (race plus warm-up and cool-down) an athlete is entered for in a given week. */
+export function enteredRaceKm(races: readonly RaceEvent[], season: number, week: number, athleteId: AthleteId): number {
+  return races
+    .filter((r) => r.season === season && r.week === week && r.results === null && r.entries.includes(athleteId))
+    .reduce((s, r) => s + EVENT_DISTANCE_M[r.event] / 1000 + RACE_DAY_EXTRA_KM, 0);
 }
